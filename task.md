@@ -1,6 +1,6 @@
 # Aufgaben
 
-Stand: 2026-11-28
+Stand: 2026-11-30
 
 ## In Arbeit
 
@@ -8,6 +8,7 @@ Stand: 2026-11-28
 
 ## Offen
 
+- [ ] ANF-030: offene Fragen klären (erwartete Mandanten und Benutzer, `max_connections` auf Railway, Pflicht für `ERP_ROLLE_PASSWORT`) und Stufen freigeben; danach Stufe 1 umsetzen (automatische Prüfung, `/gesund`, geordnetes Herunterfahren, einstellbare Pools)
 - [ ] Browser-Prüfung ANF-029 (TS-029-01 bis TS-029-15): Anfrage und Einkaufsauftrag aus einem Vorgang, Modal-Fenster, Löschen, Mobiltelefon. Dafür ist ein Mandant mit Anmeldung nötig
 - [ ] ANF-029 offene Fragen klären (Art der Anfrage: intern oder an Lieferanten, Nummernformat `A-JJJJ-NNNN`, Währung CHF, nur eine Pauschal-Position)
 - [ ] Browser-Prüfung Journal und Auswertungen (ANF-017, ANF-021): Liste, Filter, Formular mit Zeilen und MWST-Vorschau, Entwurf, Buchen, Storno, Detail, Kontoauszug, Bilanz, Erfolgsrechnung, Projekte, Drucken und CSV. Dafür ist ein Mandant mit Anmeldung nötig; der Serverstart wendet die neuen Migrationen an

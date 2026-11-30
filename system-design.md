@@ -202,19 +202,38 @@ Container ──► hört auf 0.0.0.0:$PORT ──► DATABASE_URL ──► Pos
     sperren, Regel „eine pro Administrator“ prüfen, Mandant `wird_erstellt` → `CREATE DATABASE`, `CONNECT` nur für
     Eigentümer und `uniqwork_erp`, Migrationen, Rechte, erster Benutzer (Adresse „Person“, ohne Passwort, mit
     `portal_benutzer_id`) → `bereit`. Bei einem Fehler wird die Datenbank gelöscht und der Mandant auf `fehler` gesetzt.
-  - **Pools je Mandant** (`db::TenantPools`): beim ersten Zugriff ohne Verbindung angelegt, höchstens 3 Verbindungen,
-    unbenutzte schliessen nach 5 Minuten.
+  - **Pools je Mandant** (`db::TenantPools`): beim ersten Zugriff ohne Verbindung angelegt, höchstens
+    `POOL_MANDANT_MAX` (3) Verbindungen, unbenutzte schliessen nach 5 Minuten. Die Zahl der Pools ist so begrenzt,
+    dass alle zusammen höchstens `POOL_GESAMT_MAX` (60) Verbindungen öffnen; ist die Grenze erreicht, wird der am
+    längsten unbenutzte Pool geschlossen (ANF-030 AK-11). Der Portal-Pool hat `POOL_PORTAL_MAX` (10) Verbindungen.
+  - **Wartezeit auf eine Verbindung** (ANF-030 AK-10): `POOL_WARTEZEIT_SEKUNDEN` (5). Danach meldet die Middleware
+    `503` „Der Server ist gerade ausgelastet. Bitte erneut versuchen.“ (`db::MSG_BUSY`); in Fehlerantworten von
+    Server-Funktionen ersetzt sie den englischen Zeitablauf-Text von sqlx durch dieselbe Meldung.
+    Ungültige Werte der `POOL_…`-Variablen führen zur Vorgabe und zu einer Warnung im Protokoll (`db::PoolSettings`).
   - `CREATE DATABASE` und `GRANT` erlauben keine Parameter: Datenbanknamen kommen nur nach `is_valid_database_name`
     (`uq_m_` + Ziffern, von der Portal-Datenbank erzeugt) in den SQL-Text.
 - Umgebungsvariablen im Image: `LEPTOS_ENV=PROD`, `LEPTOS_SITE_ROOT=site`, `LEPTOS_SITE_ADDR=0.0.0.0:8080`,
   `RUST_LOG=info`. In Railway zu setzen: `DATABASE_URL`, `SITZUNG_COOKIE_SECURE=1`
-  (`PORTAL_DATABASE_URL` nur, wenn die Portal-Datenbank woanders liegen soll).
+  (`PORTAL_DATABASE_URL` nur, wenn die Portal-Datenbank woanders liegen soll; die `POOL_…`-Variablen aus ANF-030
+  nur, wenn die Vorgaben nicht passen).
 - Im Docker-Bau setzt `RUSTFLAGS="--cfg erase_components"` die Leptos-Option für Linux (`.cargo/config.toml`
   gilt nur für Apple-Rechner). Ohne sie bricht der Release-Bau des Servers mit „queries overflow the depth limit“ ab.
 - Die `cargo chef cook`-Aufrufe müssen dieselben Funktionsschalter, Profile und Zielordner verwenden wie
   `cargo leptos build` – sonst übersetzt der letzte Schritt alle Bibliotheken neu (kein Fehler, nur langsam).
 - Railway-Region der Anwendung steht in `railway.toml`; die Region des PostgreSQL-Dienstes wird in der
   Railway-Oberfläche gewählt (ebenfalls Europa).
+- **Zustandsprüfung** (ANF-030 AK-4 bis AK-6): `GET /gesund` (`backend::system::health`) antwortet `200 bereit`, wenn
+  die Portal-Datenbank `SELECT 1` innerhalb von 3 Sekunden beantwortet, sonst `503 nicht bereit` – ohne Anmeldung und
+  ohne Fehlertexte. Die Route hängt in `main.rs` nach dem Zugangsschutz und besteht erst nach Start und Migrationen.
+  `railway.toml` trägt sie als `healthcheckPath` ein: Railway leitet erst dann Anfragen an eine neue Instanz.
+- **Geordnetes Herunterfahren** (ANF-030 AK-7, AK-8): Bei `SIGTERM` (Railway) oder `Ctrl+C` nimmt der Server keine
+  neuen Verbindungen mehr an, lässt laufende Anfragen höchstens 30 Sekunden zu Ende laufen und schliesst danach die
+  Pools. Eine noch laufende Erstellung einer Mandanten-Datenbank wird mit ihrer Anfrage abgewartet; wird sie
+  abgebrochen, räumt sie der nächste Start auf (ANF-026 AK-24). `drainingSeconds = 35` in `railway.toml`.
+- **Automatische Prüfung** (ANF-030 AK-1 bis AK-3): `.github/workflows/pruefung.yml` läuft bei jedem Pull Request
+  und jedem neuen Stand auf `main`: `cargo fmt --check`, beide Clippy-Aufrufe mit `-D warnings` und
+  `cargo test --features ssr`, mit `RUSTFLAGS="--cfg erase_components"` und Rust 1.97 wie im Dockerfile.
+  Abhängigkeiten werden mit `Swatinem/rust-cache` zwischengespeichert.
 
 ## Abhängigkeitsregeln
 

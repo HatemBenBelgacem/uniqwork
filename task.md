@@ -8,7 +8,8 @@ Stand: 2026-11-30
 
 ## Offen
 
-- [ ] ANF-030: offene Fragen klären (erwartete Mandanten und Benutzer, `max_connections` auf Railway, Pflicht für `ERP_ROLLE_PASSWORT`) und Stufen freigeben; danach Stufe 1 umsetzen (automatische Prüfung, `/gesund`, geordnetes Herunterfahren, einstellbare Pools)
+- [ ] ANF-030: offene Fragen klären (erwartete Mandanten und Benutzer, `max_connections` auf Railway – davon hängen die Vorgaben der `POOL_…`-Variablen ab –, Pflicht für `ERP_ROLLE_PASSWORT`) und Stufen 2 und 3 freigeben
+- [ ] ANF-030 Stufe 1 auf Railway prüfen: erste Bereitstellung mit `/gesund` (Railway wartet auf „bereit“) und erster Lauf der automatischen Prüfung auf GitHub
 - [ ] Browser-Prüfung ANF-029 (TS-029-01 bis TS-029-15): Anfrage und Einkaufsauftrag aus einem Vorgang, Modal-Fenster, Löschen, Mobiltelefon. Dafür ist ein Mandant mit Anmeldung nötig
 - [ ] ANF-029 offene Fragen klären (Art der Anfrage: intern oder an Lieferanten, Nummernformat `A-JJJJ-NNNN`, Währung CHF, nur eine Pauschal-Position)
 - [ ] Browser-Prüfung Journal und Auswertungen (ANF-017, ANF-021): Liste, Filter, Formular mit Zeilen und MWST-Vorschau, Entwurf, Buchen, Storno, Detail, Kontoauszug, Bilanz, Erfolgsrechnung, Projekte, Drucken und CSV. Dafür ist ein Mandant mit Anmeldung nötig; der Serverstart wendet die neuen Migrationen an
@@ -48,6 +49,7 @@ Stand: 2026-11-30
 
 ## Erledigt
 
+- [x] ANF-030 Stufe 1 umgesetzt: automatische Prüfung `.github/workflows/pruefung.yml` (fmt, Clippy Server und Browser mit `-D warnings`, Tests, Zwischenspeicher), Zustandsprüfung `GET /gesund` (`healthcheckPath` in `railway.toml`), geordnetes Herunterfahren bei SIGTERM/Ctrl+C (höchstens 30 s, danach Pools schliessen), einstellbare Pools (`POOL_PORTAL_MAX`, `POOL_MANDANT_MAX`, `POOL_GESAMT_MAX` mit Schliessen des am längsten unbenutzten Pools, `POOL_WARTEZEIT_SEKUNDEN` mit Meldung „ausgelastet“). `cargo fmt`, Clippy (Server und Browser, `-D warnings`) sauber, `cargo test` grün (193 Tests). Gegen eine lokale PostgreSQL geprüft: `/gesund` 200 bzw. 503 bei hängender Datenbank, laufende Anfrage wird nach SIGTERM noch beantwortet, Pool erschöpft → 503 mit Meldung nach 1 s, Warnung bei ungültigem Wert. Nicht geprüft: Abbruch nach 30 s und Railway selbst
 - [x] ANF-029 Anfragen und Einkaufsaufträge aus einem Vorgang umgesetzt: Anfrage übernimmt Titel (Teilprojekt) und Beschreibung (Vorgang), Einkaufsauftrag aus dem Vorgang mit Projekt, Bemerkung und Pauschal-Position; Migration `20261204100000_anfrage`. `cargo fmt`, Clippy (Server und Browser) sauber, `cargo test` grün; SQL gegen eine Wegwerf-Datenbank geprüft. Browser-Prüfung noch offen
 - [x] ANF-027 AK-27: Art und Lage (X, Z in m vom Standort) eines Elements nachträglich ändern; Abschnitt „Eigenschaften von …“ (AK-23, AK-26 angepasst). Im Browser geprüft: Art wechseln, Lage innerhalb der Fläche übernommen, Lage ausserhalb abgewiesen, nach Speichern in der Datenbank
 - [x] ANF-027 AK-26: Elemente beschriften (Bezeichnung je Element, höchstens 100 Zeichen, unter „Masse von …“; auf der Karte über dem Modell und in der Liste; mit dem Plan gespeichert). Migration `20261203110000_gelaendeplan_element_bezeichnung`. Im Browser geprüft: Beschriftung über Sanität und Allgemeinem Element, nach dem Speichern und Neuladen erhalten

@@ -12,6 +12,13 @@ dockerfilePath = "Dockerfile"
 # Bei Absturz neu starten, z. B. wenn die Datenbank beim Start nicht erreichbar ist (AK-13)
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 10
+# ANF-030 AK-6: Railway leitet erst Anfragen an eine neue Instanz, wenn /gesund mit 200 antwortet.
+# Die Route besteht erst nach dem Start und den Migrationen aller Mandanten; deshalb eine grosszügige Frist.
+healthcheckPath = "/gesund"
+healthcheckTimeout = 300
+# ANF-030 AK-7: Der Server beendet laufende Anfragen nach SIGTERM höchstens 30 Sekunden lang;
+# Railway wartet etwas länger, bevor es die Instanz hart beendet.
+drainingSeconds = 35
 
 # Region Europa (EU West, Amsterdam), damit die Daten in Europa bleiben (AK-16)
 [deploy.multiRegionConfig."europe-west4-drams3a"]

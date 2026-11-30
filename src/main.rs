@@ -72,13 +72,84 @@ async fn main() {
             databases.clone(),
             uniqwork::backend::auth::middleware::require_login,
         ))
+        // ANF-030 AK-4, AK-5: Zustandsprüfung für Railway, nach dem Zugangsschutz eingehängt und damit
+        // ohne Anmeldung erreichbar
+        .route(uniqwork::backend::system::health::HEALTH_PATH, {
+            let portal = databases.portal.0.clone();
+            axum::routing::get(move || {
+                uniqwork::backend::system::health::health_response(portal.clone())
+            })
+        })
         .with_state(leptos_options);
 
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     log!("Server läuft auf http://{}", &addr);
-    axum::serve(listener, app.into_make_service())
-        .await
-        .unwrap();
+
+    // ANF-030 AK-7: Bei SIGTERM (Railway) oder Ctrl+C keine neuen Verbindungen mehr annehmen, laufende
+    // Anfragen höchstens SHUTDOWN_GRACE beenden lassen, danach die Pools schliessen.
+    let stopping = std::sync::Arc::new(tokio::sync::Notify::new());
+    let server = axum::serve(listener, app.into_make_service()).with_graceful_shutdown({
+        let stopping = stopping.clone();
+        async move {
+            shutdown_signal().await;
+            log!("Server wird beendet: laufende Anfragen werden abgeschlossen");
+            stopping.notify_one();
+        }
+    });
+    tokio::select! {
+        result = server => {
+            if let Err(e) = result {
+                leptos::logging::error!("Serverfehler: {e}");
+            }
+        }
+        _ = async {
+            stopping.notified().await;
+            tokio::time::sleep(SHUTDOWN_GRACE).await;
+        } => {
+            leptos::logging::warn!(
+                "Laufende Anfragen nach {} s abgebrochen",
+                SHUTDOWN_GRACE.as_secs()
+            );
+        }
+    }
+    // AK-8: Eine noch laufende Erstellung einer Mandanten-Datenbank räumt der nächste Start auf
+    // (ANF-026 AK-24); innerhalb der Frist wird sie mit ihrer Anfrage abgewartet.
+    databases.tenants.close_all().await;
+    databases.portal.0.close().await;
+    log!("Server beendet");
+}
+
+/// Längste Zeit, die laufende Anfragen beim Herunterfahren noch erhalten (ANF-030 AK-7).
+#[cfg(feature = "ssr")]
+const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Wartet auf Ctrl+C oder – unter Unix – auf SIGTERM, das Railway beim Ersetzen einer Instanz sendet.
+#[cfg(feature = "ssr")]
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if let Err(e) = tokio::signal::ctrl_c().await {
+            leptos::logging::error!("Ctrl+C kann nicht abgefangen werden: {e}");
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(e) => {
+                leptos::logging::error!("SIGTERM kann nicht abgefangen werden: {e}");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
 }
 
 /// Adresse, auf der der Server hört (ANF-008 AK-6).

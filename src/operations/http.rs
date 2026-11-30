@@ -74,7 +74,7 @@ pub async fn request_timeout(req: Request, next: Next) -> Response {
 
 /// Middleware: Zwischenspeicher-Kopfzeilen für `/pkg/…` (AK-31). Die Dateinamen ändern sich bei einer
 /// neuen Version nicht, deshalb `no-cache`: Der Browser behält die Datei, fragt aber jedes Mal mit
-/// `If-Modified-Since` nach und erhält `304`, solange sie unverändert ist.
+/// `If-Modified-Since` nach und erhält `304`, solange sie unverändert ist (`ServeDir` in `main.rs`).
 pub async fn cache_headers(req: Request, next: Next) -> Response {
     let is_pkg = req.uri().path().starts_with("/pkg/");
     let mut response = next.run(req).await;

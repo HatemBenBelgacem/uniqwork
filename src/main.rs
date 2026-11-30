@@ -94,6 +94,15 @@ async fn main() {
                 move || http::health(portal.clone())
             }),
         )
+        // ANF-030 AK-31: /pkg/… direkt ausliefern. Die Rückfallroute von Leptos gibt `If-Modified-Since` nicht
+        // weiter; ServeDir antwortet darauf mit 304, solange die Datei unverändert ist.
+        .nest_service(
+            &format!("/{}", leptos_options.site_pkg_dir),
+            tower_http::services::ServeDir::new(format!(
+                "{}/{}",
+                leptos_options.site_root, leptos_options.site_pkg_dir
+            )),
+        )
         .fallback(leptos_axum::file_and_error_handler(shell))
         // Schichten: die zuletzt angegebene läuft zuerst.
         // ANF-007/ANF-026: Zugangsschutz für alle Seiten und Server-Funktionen (auch die Rückfallroute);

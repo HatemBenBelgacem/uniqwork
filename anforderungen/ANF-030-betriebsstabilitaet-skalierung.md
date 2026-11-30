@@ -162,13 +162,16 @@ einzeln freigegeben werden:
   danach wieder frei.
 
 **Komprimierung**
-- [ ] **AK-30:** Antworten (HTML, CSS, JavaScript, WebAssembly, JSON) werden mit gzip oder brotli
+- [x] **AK-30:** Antworten (HTML, CSS, JavaScript, WebAssembly, JSON) werden mit gzip oder brotli
   komprimiert, wenn der Browser es anbietet. Die übertragene Grösse der WebAssembly-Datei ist messbar
   kleiner als vorher (Wert vorher/nachher in `task.md` festhalten).
+  *Messung 2026-11-30* (über den Server, Profil `wasm-release`, WebAssembly vor `wasm-bindgen`):
+  ohne Komprimierung 15 336 284 B, gzip 2 087 441 B, brotli 2 044 824 B (rund 87 % kleiner).
 - [x] **AK-31:** Dateien unter `/pkg/` werden mit einer langen Gültigkeit im Browser zwischengespeichert,
   wenn ihr Name sich bei jeder Änderung ändert; sonst mit `no-cache` und Prüfung über `ETag`.
   *Umsetzung:* Die Namen bleiben gleich (`uniqwork.wasm`, `uniqwork.css`), deshalb `no-cache`. Die Prüfung läuft
-  über `Last-Modified`/`If-Modified-Since` (Antwort `304`), weil die Dateiauslieferung von Leptos kein `ETag` setzt.
+  über `Last-Modified`/`If-Modified-Since` (Antwort `304`), weil `ServeDir` kein `ETag` setzt. `/pkg/…` wird dafür
+  direkt mit `ServeDir` ausgeliefert: Die Rückfallroute von Leptos gibt `If-Modified-Since` nicht weiter.
 
 **Tests gegen die Datenbank**
 - [x] **AK-32:** Es gibt Integrationstests mit `#[sqlx::test]`, die gegen eine echte PostgreSQL-Datenbank

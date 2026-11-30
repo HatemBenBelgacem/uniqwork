@@ -10,3 +10,5 @@ pub mod repository;
 pub mod server_fns;
 #[cfg(feature = "ssr")]
 pub mod session;
+#[cfg(feature = "ssr")]
+pub mod user_cache;

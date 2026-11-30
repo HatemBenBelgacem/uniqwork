@@ -7,6 +7,8 @@ pub mod forms;
 pub mod icons;
 pub mod layout;
 pub mod navigation;
+#[cfg(feature = "ssr")]
+pub mod operations;
 
 #[cfg(feature = "hydrate")]
 #[wasm_bindgen::prelude::wasm_bindgen]

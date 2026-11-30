@@ -19,11 +19,15 @@ geo = { version = "0.33", default-features = false }
 # nur Server (ssr)
 leptos_axum = { version = "0.8", optional = true }
 axum = { version = "0.8", optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"], optional = true }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate"], optional = true }
 dotenvy = { version = "0.15", optional = true }
 argon2 = { version = "0.5", features = ["std"], optional = true }
 sha2 = { version = "0.10", optional = true }
+# ANF-030: Protokoll, Anfrage-Kennung, Komprimierung
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"], optional = true }
+tower-http = { version = "0.6", features = ["trace", "request-id", "compression-gzip", "compression-br", "util"], optional = true }
 
 # nur Browser (hydrate)
 console_error_panic_hook = { version = "0.1", optional = true }
@@ -55,6 +59,9 @@ ssr = [
     "dep:dotenvy",
     "dep:argon2",
     "dep:sha2",
+    "dep:tracing",
+    "dep:tracing-subscriber",
+    "dep:tower-http",
     "leptos/ssr",
     "leptos_meta/ssr",
     "leptos_router/ssr",

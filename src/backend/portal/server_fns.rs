@@ -51,7 +51,7 @@ pub async fn create_database() -> Result<(), ServerFnError> {
         email,
     };
     if let Err(e) = provision::create(portal.clone(), tenants, database.clone(), owner).await {
-        leptos::logging::error!("Datenbank {database} konnte nicht erstellt werden: {e}");
+        tracing::error!("Datenbank {database} konnte nicht erstellt werden: {e}");
         repository::set_status(&portal, id, STATUS_FAILED).await?;
         return Err(ServerFnError::new(MSG_FAILED));
     }

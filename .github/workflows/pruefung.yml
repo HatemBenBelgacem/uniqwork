@@ -1,0 +1,65 @@
+# ANF-030 AK-1 bis AK-3, AK-33: automatische Prüfung bei jedem Pull Request und jedem neuen Stand auf main.
+# Dieselben Befehle wie unter „Prüfen“ in CLAUDE.md; Warnungen von Clippy gelten als Fehler.
+name: Prüfung
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  pruefung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # AK-33: PostgreSQL für die Integrationstests (tests/datenbank_*.rs)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Gleiche Rust-Version wie im Dockerfile
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97"
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      # AK-3: Abhängigkeiten zwischenspeichern (Schlüssel aus Cargo.lock)
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatierung (cargo fmt)
+        run: cargo fmt --check
+
+      - name: Clippy Server (ssr)
+        env:
+          RUSTFLAGS: --cfg erase_components
+        run: cargo clippy --features ssr -- -D warnings
+
+      - name: Modul- und Integrationstests
+        env:
+          RUSTFLAGS: --cfg erase_components
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: cargo test --features ssr
+
+      - name: Clippy Browser (hydrate, WebAssembly)
+        run: cargo clippy --lib --features hydrate --target wasm32-unknown-unknown -- -D warnings

@@ -3,7 +3,7 @@
 | Feld          | Wert                                              |
 |---------------|---------------------------------------------------|
 | **Nummer**    | ANF-030                                           |
-| **Status**    | Entwurf                                           |
+| **Status**    | In Umsetzung                                      |
 | **Priorität** | Muss                                              |
 | **Typ**       | Nicht-funktional                                  |
 | **Modul**     | Betrieb                                           |
@@ -76,83 +76,88 @@ einzeln freigegeben werden:
   `Cargo.lock` deutlich schneller ist als der erste.
 
 **Zustandsprüfung**
-- [ ] **AK-4:** Es gibt den Endpunkt `GET /gesund`. Er ist ohne Anmeldung erreichbar und gibt keine
+- [x] **AK-4:** Es gibt den Endpunkt `GET /gesund`. Er ist ohne Anmeldung erreichbar und gibt keine
   vertraulichen Angaben preis.
-- [ ] **AK-5:** `/gesund` antwortet mit `200`, wenn der Server gestartet ist und die Portal-Datenbank mit
+- [x] **AK-5:** `/gesund` antwortet mit `200`, wenn der Server gestartet ist und die Portal-Datenbank mit
   `SELECT 1` antwortet; sonst mit `503`.
 - [ ] **AK-6:** In `railway.toml` ist `/gesund` als `healthcheckPath` eingetragen. Railway leitet erst
   Anfragen an eine neue Instanz, wenn sie bereit ist.
 
 **Geordnetes Herunterfahren**
-- [ ] **AK-7:** Gegeben ein laufender Server, wenn er das Signal `SIGTERM` (Railway) oder `Ctrl+C` erhält,
+- [x] **AK-7:** Gegeben ein laufender Server, wenn er das Signal `SIGTERM` (Railway) oder `Ctrl+C` erhält,
   dann nimmt er keine neuen Verbindungen mehr an, beendet laufende Anfragen (höchstens 30 Sekunden) und
   schliesst danach die Datenbank-Pools.
-- [ ] **AK-8:** Eine laufende Erstellung einer Mandanten-Datenbank (ANF-026) wird beim Herunterfahren
+- [x] **AK-8:** Eine laufende Erstellung einer Mandanten-Datenbank (ANF-026) wird beim Herunterfahren
   abgewartet oder beim nächsten Start wie bisher aufgeräumt (ANF-026 AK-24).
+  *Umsetzung:* Die Anfrage „Datenbank erstellen“ wird wie jede laufende Anfrage höchstens 30 s abgewartet. Während
+  der Erstellung hält der Server eine Sperre in der Portal-Datenbank; ein anderer startender Server räumt nur
+  Erstellungen auf, deren Sperre nicht mehr gehalten wird.
 
 **Einstellbare Verbindungs-Pools**
-- [ ] **AK-9:** Die Grösse der Pools ist über Umgebungsvariablen einstellbar: `POOL_PORTAL_MAX`
+- [x] **AK-9:** Die Grösse der Pools ist über Umgebungsvariablen einstellbar: `POOL_PORTAL_MAX`
   (Vorgabe 10) und `POOL_MANDANT_MAX` (Vorgabe 3). Ungültige Werte führen zur Vorgabe und zu einer
   Warnung im Protokoll.
-- [ ] **AK-10:** Wartet eine Anfrage länger als `POOL_WARTEZEIT_SEKUNDEN` (Vorgabe 5) auf eine Verbindung,
+- [x] **AK-10:** Wartet eine Anfrage länger als `POOL_WARTEZEIT_SEKUNDEN` (Vorgabe 5) auf eine Verbindung,
   bricht sie mit einer verständlichen Meldung ab („Der Server ist gerade ausgelastet. Bitte erneut
   versuchen.“) statt bis zu 30 Sekunden zu hängen.
-- [ ] **AK-11:** Die Summe aller Mandanten-Verbindungen ist durch `POOL_GESAMT_MAX` (Vorgabe 60) begrenzt.
+- [x] **AK-11:** Die Summe aller Mandanten-Verbindungen ist durch `POOL_GESAMT_MAX` (Vorgabe 60) begrenzt.
   Ist die Grenze erreicht, werden die Pools der am längsten unbenutzten Mandanten geschlossen, bevor ein
   neuer Pool entsteht.
 
 ### Stufe 2 – Mehrere Instanzen ermöglichen
 
 **Festes Passwort der ERP-Rolle**
-- [ ] **AK-12:** Gegeben die Umgebungsvariable `ERP_ROLLE_PASSWORT`, dann verwendet der Server dieses
+- [x] **AK-12:** Gegeben die Umgebungsvariable `ERP_ROLLE_PASSWORT`, dann verwendet der Server dieses
   Passwort für die Rolle `uniqwork_erp` und ändert es beim Start **nicht**. Mehrere Instanzen können
-  gleichzeitig laufen.
-- [ ] **AK-13:** Fehlt `ERP_ROLLE_PASSWORT`, verhält sich der Server wie bisher (neues Zufallspasswort,
+  gleichzeitig laufen. *Umsetzung:* Erlaubt sind mindestens 32 Zeichen aus Buchstaben, Ziffern, `-` und `_`
+  (das Passwort steht im SQL-Text von `ALTER ROLE`); ein ungültiger Wert beendet den Start mit einer Meldung ohne
+  das Passwort. Der Start setzt die Rolle auf genau dieses Passwort (gleicher Wert, keine Änderung).
+- [x] **AK-13:** Fehlt `ERP_ROLLE_PASSWORT`, verhält sich der Server wie bisher (neues Zufallspasswort,
   nur eine Instanz) und meldet das beim Start als Warnung im Protokoll. Die lokale Entwicklung bleibt
   ohne zusätzliche Einstellung lauffähig.
-- [ ] **AK-14:** Das Passwort erscheint nie im Protokoll, im Code oder im Projektarchiv.
-- [ ] **AK-15:** In `railway.toml` bzw. in der Beschreibung des Betriebs (`CLAUDE.md`, `system-design.md`)
+- [x] **AK-14:** Das Passwort erscheint nie im Protokoll, im Code oder im Projektarchiv.
+- [x] **AK-15:** In `railway.toml` bzw. in der Beschreibung des Betriebs (`CLAUDE.md`, `system-design.md`)
   ist festgehalten, wann mehr als eine Instanz erlaubt ist.
 
 **Robuster Start**
-- [ ] **AK-16:** Beim Start werden die Migrationen der Mandanten **gleichzeitig** ausgeführt, höchstens
+- [x] **AK-16:** Beim Start werden die Migrationen der Mandanten **gleichzeitig** ausgeführt, höchstens
   `MIGRATION_PARALLEL` (Vorgabe 4) auf einmal.
-- [ ] **AK-17:** Schlägt die Migration eines Mandanten fehl, startet der Server trotzdem. Der Mandant
+- [x] **AK-17:** Schlägt die Migration eines Mandanten fehl, startet der Server trotzdem. Der Mandant
   erhält den Status „gesperrt“ mit der Fehlermeldung; seine Benutzer sehen im Portal (ANF-026) den Hinweis,
   dass der Mandant vorübergehend nicht verfügbar ist. Alle anderen Mandanten arbeiten normal.
-- [ ] **AK-18:** Ein gesperrter Mandant wird beim nächsten Start erneut migriert und bei Erfolg wieder
+- [x] **AK-18:** Ein gesperrter Mandant wird beim nächsten Start erneut migriert und bei Erfolg wieder
   „bereit“.
-- [ ] **AK-19:** Starten mehrere Instanzen gleichzeitig, läuft die Migration einer Datenbank trotzdem nur
+- [x] **AK-19:** Starten mehrere Instanzen gleichzeitig, läuft die Migration einer Datenbank trotzdem nur
   einmal (Sperre über `pg_advisory_lock`, wie sie sqlx bereits verwendet, für alle Schritte inklusive
   Rechtevergabe).
-- [ ] **AK-20:** Die Portal-Datenbank muss für den Start weiterhin erreichbar sein; ohne sie beendet sich
+- [x] **AK-20:** Die Portal-Datenbank muss für den Start weiterhin erreichbar sein; ohne sie beendet sich
   der Server mit einer klaren Meldung (wie bisher).
 
 **Zwischenspeicher in der Middleware**
-- [ ] **AK-21:** Die Kennung des Benutzers in der Mandanten-Datenbank (`benutzer_id`) wird je Zugang und
+- [x] **AK-21:** Die Kennung des Benutzers in der Mandanten-Datenbank (`benutzer_id`) wird je Zugang und
   Mandant höchstens 60 Sekunden zwischengespeichert. Innerhalb dieser Zeit braucht eine Anfrage keine
   Abfrage in der Mandanten-Datenbank.
-- [ ] **AK-22:** Abmelden, Passwort ändern und das Sperren eines Zugangs wirken weiterhin **sofort**: Die
+- [x] **AK-22:** Abmelden, Passwort ändern und das Sperren eines Zugangs wirken weiterhin **sofort**: Die
   Sitzung selbst wird nicht zwischengespeichert, oder der Eintrag wird bei diesen Aktionen entfernt.
-- [ ] **AK-23:** Der Zwischenspeicher hat eine feste Obergrenze an Einträgen und wächst nicht unbegrenzt.
+- [x] **AK-23:** Der Zwischenspeicher hat eine feste Obergrenze an Einträgen und wächst nicht unbegrenzt.
 
 ### Stufe 3 – Beobachten und begrenzen
 
 **Protokoll**
-- [ ] **AK-24:** Jede Anfrage erhält eine Anfrage-Kennung. Sie steht in der Antwort-Kopfzeile
+- [x] **AK-24:** Jede Anfrage erhält eine Anfrage-Kennung. Sie steht in der Antwort-Kopfzeile
   `x-request-id` und in jeder Protokollzeile dieser Anfrage.
-- [ ] **AK-25:** Pro Anfrage wird eine Zeile mit Methode, Pfad (ohne Abfrage-Parameter), Statuscode,
+- [x] **AK-25:** Pro Anfrage wird eine Zeile mit Methode, Pfad (ohne Abfrage-Parameter), Statuscode,
   Dauer in Millisekunden und Mandant (Kennung, nicht Firmenname) protokolliert. Sitzungs-Merkmale,
   Passwörter und Formularinhalte erscheinen nie im Protokoll.
-- [ ] **AK-26:** Die Ausführlichkeit ist über `RUST_LOG` einstellbar (Vorgabe `info`). Auf Railway kann das
+- [x] **AK-26:** Die Ausführlichkeit ist über `RUST_LOG` einstellbar (Vorgabe `info`). Auf Railway kann das
   Protokoll im JSON-Format ausgegeben werden (`PROTOKOLL_FORMAT=json`).
-- [ ] **AK-27:** Bestehende Ausgaben über `leptos::logging` werden auf dasselbe Protokoll umgestellt.
+- [x] **AK-27:** Bestehende Ausgaben über `leptos::logging` werden auf dasselbe Protokoll umgestellt.
 
 **Zeitlimits**
-- [ ] **AK-28:** Eine Anfrage, die länger als 30 Sekunden dauert, wird mit `503` und einer verständlichen
+- [x] **AK-28:** Eine Anfrage, die länger als 30 Sekunden dauert, wird mit `503` und einer verständlichen
   Meldung beendet. Ausgenommen sind ausdrücklich lange Vorgänge (Erstellen einer Mandanten-Datenbank,
   CSV-Download der Auswertungen).
-- [ ] **AK-29:** Für die Rolle `uniqwork_erp` gilt ein `statement_timeout` von 15 Sekunden. Ein zu langer
+- [x] **AK-29:** Für die Rolle `uniqwork_erp` gilt ein `statement_timeout` von 15 Sekunden. Ein zu langer
   SQL-Befehl wird abgebrochen und als „Die Abfrage hat zu lange gedauert.“ gemeldet; die Verbindung ist
   danach wieder frei.
 
@@ -160,18 +165,27 @@ einzeln freigegeben werden:
 - [ ] **AK-30:** Antworten (HTML, CSS, JavaScript, WebAssembly, JSON) werden mit gzip oder brotli
   komprimiert, wenn der Browser es anbietet. Die übertragene Grösse der WebAssembly-Datei ist messbar
   kleiner als vorher (Wert vorher/nachher in `task.md` festhalten).
-- [ ] **AK-31:** Dateien unter `/pkg/` werden mit einer langen Gültigkeit im Browser zwischengespeichert,
+- [x] **AK-31:** Dateien unter `/pkg/` werden mit einer langen Gültigkeit im Browser zwischengespeichert,
   wenn ihr Name sich bei jeder Änderung ändert; sonst mit `no-cache` und Prüfung über `ETag`.
+  *Umsetzung:* Die Namen bleiben gleich (`uniqwork.wasm`, `uniqwork.css`), deshalb `no-cache`. Die Prüfung läuft
+  über `Last-Modified`/`If-Modified-Since` (Antwort `304`), weil die Dateiauslieferung von Leptos kein `ETag` setzt.
 
 **Tests gegen die Datenbank**
-- [ ] **AK-32:** Es gibt Integrationstests mit `#[sqlx::test]`, die gegen eine echte PostgreSQL-Datenbank
+- [x] **AK-32:** Es gibt Integrationstests mit `#[sqlx::test]`, die gegen eine echte PostgreSQL-Datenbank
   laufen (alle Migrationen aus `migrations/` angewendet). Mindestens je Modul eine Liste, ein Anlegen und
   ein Löschen mit Fremdschlüssel-Fehler.
-- [ ] **AK-33:** Die automatische Prüfung (AK-1) startet dafür einen PostgreSQL-Dienst. Lokal laufen die
+  *Umsetzung:* statt `#[sqlx::test]` eine eigene Hilfe (`tests/common`), die je Test eine frisch migrierte Datenbank
+  anlegt und wieder löscht. `#[sqlx::test]` bricht ohne `DATABASE_URL` ab und würde die Entwicklungsdatenbank aus
+  `.env` verwenden. Abgedeckt: Adressen, Projekte, Einkauf, Benutzer, Aufgaben, Kontenplan (`tests/datenbank_module.rs`).
+- [x] **AK-33:** Die automatische Prüfung (AK-1) startet dafür einen PostgreSQL-Dienst. Lokal laufen die
   Integrationstests nur, wenn `DATABASE_URL` gesetzt ist; `cargo test --features ssr` ohne Datenbank
-  bleibt grün.
-- [ ] **AK-34:** Ein Test prüft die Mandanten-Einrichtung (ANF-026): Datenbank anlegen, migrieren,
+  bleibt grün. *Umsetzung:* Variable `TEST_DATABASE_URL` statt `DATABASE_URL`, damit kein Test aus Versehen die
+  Entwicklungsdatenbank verändert (der Test der Mandanten-Einrichtung setzt das Passwort der ERP-Rolle).
+- [x] **AK-34:** Ein Test prüft die Mandanten-Einrichtung (ANF-026): Datenbank anlegen, migrieren,
   Rechte der Rolle `uniqwork_erp`, Daten lesen und schreiben, Tabelle anlegen verboten.
+  *Umsetzung:* `tests/datenbank_mandanten.rs` prüft zusätzlich `TRUNCATE` und `_sqlx_migrations` (verboten),
+  `statement_timeout` (AK-29), das Sperren und Freigeben beim Start (AK-17, AK-18), zwei gleichzeitige Starts
+  (AK-19) und die Sperre einer laufenden Erstellung (AK-8).
 
 **Lasttest**
 - [ ] **AK-35:** Mit einem einfachen Lasttest (z. B. `oha` oder `k6`, Skript im Projektarchiv) werden
@@ -218,10 +232,10 @@ Portal-Datenbank (neue Migration in `migrations_portal/`):
 ## 7. Offene Fragen
 
 - [ ] Wie viele Mandanten und gleichzeitige Benutzer sind im ersten Jahr zu erwarten? Davon hängen die
-  Vorgaben in Abschnitt 4 ab.
+  Vorgaben in Abschnitt 4 ab. (Umgesetzt mit den Vorgaben aus Abschnitt 4; über Umgebungsvariablen anpassbar.)
 - [ ] Welches Verbindungslimit hat der PostgreSQL-Dienst auf Railway (`max_connections`)?
 - [ ] Soll `ERP_ROLLE_PASSWORT` auf Railway Pflicht sein (Start verweigern, wenn `LEPTOS_ENV=PROD` und es
-  fehlt)?
+  fehlt)? (Umgesetzt wie AK-13: freiwillig, mit Warnung im Protokoll.)
 - [ ] Wie werden die Mandanten-Datenbanken gesichert und einzeln wiederhergestellt? (eigene Anforderung)
 - [ ] Ist ein Lasttest gegen die Railway-Umgebung erlaubt, oder nur lokal?
 - [ ] Reihenfolge: Stufe 1 sofort, Stufen 2 und 3 vor dem ersten zahlenden Kunden?
@@ -231,3 +245,4 @@ Portal-Datenbank (neue Migration in `migrations_portal/`):
 | Datum      | Autor | Änderung        |
 |------------|-------|-----------------|
 | 2026-11-30 | Hatem Ben Belgacem | Erstellt nach Prüfung des Aufbaus auf Stabilität und Skalierbarkeit |
+| 2026-11-30 | Hatem Ben Belgacem | Umgesetzt (Stufen 1 bis 3); Abweichungen bei AK-8, AK-11, AK-12, AK-31 bis AK-34 im Text vermerkt |

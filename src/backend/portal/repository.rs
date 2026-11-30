@@ -3,11 +3,13 @@
 //! Hier steht ausschliesslich Datenbankzugriff: keine Prüfregeln, keine Weiterleitungen.
 //! `CREATE DATABASE`, `GRANT` und `ALTER ROLE` erlauben keine Parameter (`$1`). Datenbanknamen gelangen
 //! deshalb nur nach `is_valid_database_name` in den SQL-Text, Rollen nur als feste Texte und Passwörter
-//! nur als Hexadezimal-Zufallswert (`AssertSqlSafe`, siehe CLAUDE.md).
+//! nur aus Buchstaben, Ziffern, `-` und `_` (`is_safe_role_password`, ANF-030; `AssertSqlSafe`, siehe CLAUDE.md).
 
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection, PgPool};
 
-use super::model::{STATUS_CREATING, STATUS_FAILED, STATUS_READY, is_valid_database_name};
+use super::model::{
+    STATUS_CREATING, STATUS_FAILED, STATUS_LOCKED, STATUS_READY, is_valid_database_name,
+};
 
 /// Fehler für einen Namen, der nicht dem erzeugten Muster entspricht – darf nie in SQL gelangen.
 fn invalid_name(name: &str) -> sqlx::Error {
@@ -37,6 +39,9 @@ fn checked_role(role: &str) -> Result<&str, sqlx::Error> {
 
 // ------------------------------------------------------------------------------- Rolle (Serverstart)
 
+/// Höchstdauer eines SQL-Befehls der ERP-Rolle (ANF-030 AK-29); fester Text, gilt für neue Verbindungen.
+pub const ERP_STATEMENT_TIMEOUT: &str = "15s";
+
 /// Rolle für den ERP-Betrieb anlegen bzw. ihr ein neues Passwort geben (ANF-026 AK-21): Anmeldung erlaubt,
 /// aber keine Datenbanken, keine Rollen, kein Superuser. Die Portal-Datenbank bleibt für sie gesperrt.
 /// Läuft auf einer eigenen Verbindung ohne Protokollierung der Befehle, damit das Passwort in keinem
@@ -47,7 +52,7 @@ pub async fn ensure_erp_role(
     password: &str,
 ) -> Result<(), sqlx::Error> {
     let role = checked_role(role)?;
-    if password.len() < 32 || !password.chars().all(|c| c.is_ascii_hexdigit()) {
+    if !crate::operations::settings::is_safe_role_password(password) {
         return Err(sqlx::Error::Protocol("Ungültiges Rollenpasswort".into()));
     }
     let options = portal
@@ -74,6 +79,12 @@ pub async fn ensure_erp_role(
     }
     sqlx::query(AssertSqlSafe(format!(
         "ALTER ROLE {role} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}'"
+    )))
+    .execute(&mut conn)
+    .await?;
+    // ANF-030 AK-29: lange SQL-Befehle des ERP abbrechen, damit Verbindungen frei werden
+    sqlx::query(AssertSqlSafe(format!(
+        "ALTER ROLE {role} SET statement_timeout = '{ERP_STATEMENT_TIMEOUT}'"
     )))
     .execute(&mut conn)
     .await?;
@@ -213,12 +224,104 @@ pub async fn fail_interrupted(pool: &PgPool, id: i64) -> Result<(), sqlx::Error>
     Ok(())
 }
 
-/// Bereite Mandanten zählen (Protokoll beim Start).
-pub async fn count_ready(pool: &PgPool) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT count(*) FROM mandant WHERE status = $1")
-        .bind(STATUS_READY)
-        .fetch_one(pool)
+/// Mandanten, deren Datenbank beim Start migriert wird: bereite und gesperrte (ANF-030 AK-16, AK-18).
+/// Liefert Kennung, Datenbankname und Status.
+pub async fn tenants_to_migrate(pool: &PgPool) -> Result<Vec<(i64, String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, datenbankname, status FROM mandant WHERE status IN ($1, $2) ORDER BY id",
+    )
+    .bind(STATUS_READY)
+    .bind(STATUS_LOCKED)
+    .fetch_all(pool)
+    .await
+}
+
+/// Mandanten sperren, weil seine Migration fehlgeschlagen ist (ANF-030 AK-17).
+pub async fn lock_tenant(pool: &PgPool, id: i64, message: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE mandant SET status = $2, fehlermeldung = $3, geaendert_am = now() \
+         WHERE id = $1 AND status IN ($2, $4)",
+    )
+    .bind(id)
+    .bind(STATUS_LOCKED)
+    .bind(message)
+    .bind(STATUS_READY)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Gesperrten Mandanten nach erfolgreicher Migration wieder freigeben (ANF-030 AK-18).
+pub async fn unlock_tenant(pool: &PgPool, id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE mandant SET status = $2, fehlermeldung = NULL, geaendert_am = now() \
+         WHERE id = $1 AND status = $3",
+    )
+    .bind(id)
+    .bind(STATUS_READY)
+    .bind(STATUS_LOCKED)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// ------------------------------------------------------------------------------- Sperren (ANF-030)
+
+/// Klasse der Sperre „Erstellung läuft“ in der Portal-Datenbank (`pg_advisory_lock(Klasse, Schlüssel)`).
+const CREATION_LOCK_CLASS: i32 = 30_001;
+/// Schlüssel der Sperre „Migration läuft“ in einer Mandanten-Datenbank.
+const MIGRATION_LOCK_KEY: i64 = 30_002;
+
+/// Erstellung einer Mandanten-Datenbank sperren, solange die Verbindung offen ist (ANF-030 AK-8, AK-19).
+/// Ein anderer Server erkennt daran, dass die Erstellung noch läuft und nicht abgebrochen ist.
+pub async fn lock_creation(conn: &mut PgConnection, database: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_lock($1, hashtext($2))")
+        .bind(CREATION_LOCK_CLASS)
+        .bind(database)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Sperre der Erstellung versuchen; `false`, wenn ein anderer Server die Datenbank gerade erstellt.
+pub async fn try_lock_creation(
+    conn: &mut PgConnection,
+    database: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT pg_try_advisory_lock($1, hashtext($2))")
+        .bind(CREATION_LOCK_CLASS)
+        .bind(database)
+        .fetch_one(&mut *conn)
         .await
+}
+
+/// Sperre der Erstellung lösen.
+pub async fn unlock_creation(conn: &mut PgConnection, database: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_unlock($1, hashtext($2))")
+        .bind(CREATION_LOCK_CLASS)
+        .bind(database)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Migration einer Mandanten-Datenbank sperren (Verbindung zu dieser Datenbank, ANF-030 AK-19).
+/// Startet ein zweiter Server gleichzeitig, wartet er, bis Migration und Rechtevergabe fertig sind.
+pub async fn lock_migration(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(MIGRATION_LOCK_KEY)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Sperre der Migration lösen.
+pub async fn unlock_migration(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(MIGRATION_LOCK_KEY)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 // ------------------------------------------------------------------------------- Datenbanken anlegen

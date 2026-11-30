@@ -9,6 +9,10 @@ pub const MAX_DATABASES_PER_ADMIN: usize = 1;
 pub const STATUS_CREATING: &str = "wird_erstellt";
 pub const STATUS_READY: &str = crate::backend::auth::model::TENANT_READY;
 pub const STATUS_FAILED: &str = "fehler";
+/// Migration beim Start fehlgeschlagen; der Mandant ist vorübergehend nicht verfügbar (ANF-030 AK-17).
+pub const STATUS_LOCKED: &str = crate::backend::auth::model::TENANT_LOCKED;
+pub const MSG_LOCKED: &str = "Ihr Mandant ist vorübergehend nicht verfügbar, weil eine Aktualisierung \
+     fehlgeschlagen ist. Wir kümmern uns darum; Ihre Daten bleiben erhalten.";
 
 pub const MSG_NOT_ADMIN: &str = "Nur Administratoren können eine Datenbank erstellen.";
 pub const MSG_LIMIT: &str = "Sie haben bereits eine Datenbank.";
@@ -36,7 +40,11 @@ pub fn creation_decision(existing: &[(i64, &str)]) -> CreationDecision {
     if existing.iter().any(|(_, s)| *s == STATUS_CREATING) {
         return CreationDecision::AlreadyRunning;
     }
-    let ready = existing.iter().filter(|(_, s)| *s == STATUS_READY).count();
+    // Ein gesperrter Mandant zählt wie ein bereiter: seine Datenbank enthält Daten und wird nie neu erstellt
+    let ready = existing
+        .iter()
+        .filter(|(_, s)| *s == STATUS_READY || *s == STATUS_LOCKED)
+        .count();
     if ready >= MAX_DATABASES_PER_ADMIN {
         return CreationDecision::LimitReached;
     }
@@ -88,6 +96,7 @@ mod tests {
         assert_eq!(creation_decision(&[(3, STATUS_FAILED)]), Retry(3));
         assert_eq!(creation_decision(&[(3, STATUS_CREATING)]), AlreadyRunning);
         assert_eq!(creation_decision(&[(3, STATUS_READY)]), LimitReached);
+        assert_eq!(creation_decision(&[(3, STATUS_LOCKED)]), LimitReached);
         assert_eq!(
             creation_decision(&[(1, STATUS_READY), (2, STATUS_FAILED)]),
             LimitReached

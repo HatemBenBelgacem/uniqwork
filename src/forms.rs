@@ -107,11 +107,32 @@ pub enum SaveOutcome {
     Invalid(FieldErrors),
 }
 
+/// Server ausgelastet: keine freie Datenbankverbindung innerhalb der Wartezeit (ANF-030 AK-10).
+pub const MSG_BUSY: &str = "Der Server ist gerade ausgelastet. Bitte erneut versuchen.";
+/// SQL-Befehl länger als `statement_timeout` (ANF-030 AK-29).
+pub const MSG_QUERY_TIMEOUT: &str = "Die Abfrage hat zu lange gedauert.";
+/// Anfrage länger als das Zeitlimit des Servers (ANF-030 AK-28).
+pub const MSG_REQUEST_TIMEOUT: &str =
+    "Die Anfrage hat zu lange gedauert. Bitte erneut versuchen oder die Auswahl eingrenzen.";
+
 /// Lesbare Fehlermeldung aus einem Server-Fehler.
 pub fn error_message(e: &ServerFnError) -> String {
     match e {
-        ServerFnError::ServerError(msg) => msg.clone(),
-        other => other.to_string(),
+        ServerFnError::ServerError(msg) => friendly_error(msg),
+        other => friendly_error(&other.to_string()),
+    }
+}
+
+/// Technische Meldungen der Datenbank in verständliche Sätze übersetzen (ANF-030 AK-10, AK-29).
+/// Gilt auf dem Server und im Browser, weil alle Ansichten `error_message` verwenden.
+pub fn friendly_error(msg: &str) -> String {
+    // sqlx: `PoolTimedOut` bzw. PostgreSQL 57014 (statement_timeout)
+    if msg.contains("pool timed out while waiting for an open connection") {
+        MSG_BUSY.to_string()
+    } else if msg.contains("canceling statement due to statement timeout") {
+        MSG_QUERY_TIMEOUT.to_string()
+    } else {
+        msg.to_string()
     }
 }
 
@@ -446,6 +467,27 @@ pub fn Modal(title: String, close_href: Signal<String>, children: Children) -> i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn friendly_database_errors() {
+        assert_eq!(
+            friendly_error("pool timed out while waiting for an open connection"),
+            MSG_BUSY
+        );
+        assert_eq!(
+            friendly_error(
+                "error returned from database: canceling statement due to statement timeout"
+            ),
+            MSG_QUERY_TIMEOUT
+        );
+        assert_eq!(friendly_error("Adresse fehlt."), "Adresse fehlt.");
+        assert_eq!(
+            error_message(&ServerFnError::ServerError(
+                "pool timed out while waiting for an open connection".into()
+            )),
+            MSG_BUSY
+        );
+    }
 
     #[test]
     fn params_and_return_url() {

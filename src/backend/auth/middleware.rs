@@ -10,7 +10,12 @@
 //! - Seiten → Umleitung auf `/portal`,
 //! - Server-Funktionen des ERP unter `/api/…` → 403 „Kein Mandant gewählt.“ (nur `/api/portal/…` geht).
 //!
-//! Öffentlich: Anmeldung, Registrierung, Server-Funktionen unter `/oeffentlich/…`, `/pkg/…` und feste Dateien.
+//! Öffentlich: Anmeldung, Registrierung, Server-Funktionen unter `/oeffentlich/…`, `/pkg/…`, feste Dateien
+//! und die Zustandsprüfung `/gesund` (ANF-030 AK-4).
+//!
+//! ANF-030: Die Benutzer-Kennung in der Mandanten-Datenbank kommt aus einem kurzen Zwischenspeicher (AK-21);
+//! der Mandant wird im Protokoll der Anfrage vermerkt (AK-25); ohne freie Verbindung antwortet die
+//! Middleware mit `503` „ausgelastet“ statt `500` (AK-10).
 
 use axum::{
     extract::{Request, State},
@@ -25,6 +30,7 @@ use super::model::{
 };
 use super::{repository, session};
 use crate::db::{Databases, PortalPool, TenantPool};
+use crate::operations::http::{HEALTH_PATH, database_error_response};
 
 /// Dateiendungen fester Dateien aus `public/` (Bilder, Seitensymbol, Schriften …).
 const STATIC_EXTENSIONS: &[&str] = &[
@@ -56,6 +62,7 @@ fn is_static(path: &str) -> bool {
 /// Pfade, die ohne Anmeldung erreichbar sind (ANF-007 AK-3, ANF-026 AK-1).
 pub fn is_public(path: &str) -> bool {
     path == LOGIN_PATH
+        || path == HEALTH_PATH
         || path == REGISTER_PATH
         || path.starts_with(&format!("{PUBLIC_API_PREFIX}/"))
         || is_static(path)
@@ -70,12 +77,14 @@ pub async fn require_login(
     State(Databases {
         portal: PortalPool(pool),
         tenants,
+        user_ids,
     }): State<Databases>,
     mut req: Request,
     next: Next,
 ) -> Response {
     let path = req.uri().path().to_string();
-    if is_static(&path) {
+    // Feste Dateien und Zustandsprüfung ohne Sitzungsprüfung (keine Datenbankabfrage)
+    if is_static(&path) || path == HEALTH_PATH {
         return next.run(req).await;
     }
 
@@ -84,8 +93,8 @@ pub async fn require_login(
         Some(t) => match repository::user_for_session(&pool, &session::token_hash(t)).await {
             Ok(user) => user,
             Err(e) => {
-                leptos::logging::error!("Sitzung konnte nicht geprüft werden: {e}");
-                return (StatusCode::INTERNAL_SERVER_ERROR, "Datenbankfehler").into_response();
+                tracing::error!("Sitzung konnte nicht geprüft werden: {e}");
+                return database_error_response(&path, &e);
             }
         },
         None => None,
@@ -118,22 +127,32 @@ pub async fn require_login(
         }
         // ANF-026 AK-22: Anfrage arbeitet mit der Datenbank des Mandanten; dazu der Benutzer darin
         if erp_access && let Some(tenant) = &user.mandant {
+            crate::operations::logging::record_tenant(tenant.id);
             let tenant_pool = tenants.pool(&tenant.datenbankname);
-            match crate::backend::users::repository::id_for_portal_user(
-                &tenant_pool,
-                user.portal_id,
-            )
-            .await
-            {
-                Ok(id) => user.benutzer_id = id,
-                Err(e) => {
-                    leptos::logging::error!(
-                        "Mandanten-Datenbank {} nicht erreichbar: {e}",
-                        tenant.datenbankname
-                    );
-                    return (StatusCode::INTERNAL_SERVER_ERROR, "Datenbankfehler").into_response();
-                }
-            }
+            // ANF-030 AK-21: Kennung aus dem Zwischenspeicher, sonst aus der Mandanten-Datenbank
+            user.benutzer_id = match user_ids.get(user.portal_id, &tenant.datenbankname) {
+                Some(id) => Some(id),
+                None => match crate::backend::users::repository::id_for_portal_user(
+                    &tenant_pool,
+                    user.portal_id,
+                )
+                .await
+                {
+                    Ok(id) => {
+                        if let Some(id) = id {
+                            user_ids.put(user.portal_id, &tenant.datenbankname, id);
+                        }
+                        id
+                    }
+                    Err(e) => {
+                        tracing::error!(
+                            "Mandanten-Datenbank {} nicht erreichbar: {e}",
+                            tenant.datenbankname
+                        );
+                        return database_error_response(&path, &e);
+                    }
+                },
+            };
             req.extensions_mut().insert(TenantPool(tenant_pool));
         }
         req.extensions_mut().insert(user);
@@ -180,6 +199,8 @@ mod tests {
         assert!(!is_public("/projekte/4.json"));
         assert!(!is_public("/aufgaben/1.x"));
         assert!(is_public("/registrieren"));
+        assert!(is_public("/gesund"));
+        assert!(!is_public("/gesund/x"));
         assert!(!is_public("/registrieren/x"));
         assert!(!is_public("/portal"));
         assert!(!is_public("/api/portal/logout123"));

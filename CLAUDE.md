@@ -44,6 +44,11 @@ src/
   backend/finance/<teil>/  Finanzen (ANF-010), je Komponente ein Untermodul: accounts (ANF-011 Kontenplan)
   components/settings/finance/<teil>/  Stammdaten-Seiten der Finanzen unter /einstellungen/finanzen/…
   db.rs              Verbindungspools (ERP und Portal) + Migrationen (nur ssr)
+  operations/        Betrieb (ANF-030, nur ssr): Einstellungen aus Umgebungsvariablen, Protokoll (tracing),
+                     Zustandsprüfung /gesund, Zeitlimit, Zwischenspeicher-Kopfzeilen, geordnetes Herunterfahren
+tests/               Integrationstests gegen PostgreSQL (ANF-030), laufen nur mit TEST_DATABASE_URL;
+                     lasttest.rs bereitet den Lasttest vor (lasttest/lasttest.sh)
+.github/workflows/   Automatische Prüfung bei jedem Pull Request und Stand auf main (ANF-030)
 migrations/          SQL-Migrationen der ERP- bzw. Mandanten-Datenbank (sqlx), laufen beim Serverstart automatisch
 migrations_portal/   SQL-Migrationen der Portal-Datenbank (ANF-026: Zugänge, Mandanten, Sitzungen)
 public/              Feste Dateien (Bilder, Seitensymbol), werden unverändert ausgeliefert
@@ -73,6 +78,12 @@ cargo fmt
 cargo clippy --features ssr            # unter Linux mit RUSTFLAGS="--cfg erase_components" (wie im Dockerfile)
 cargo clippy --lib --features hydrate --target wasm32-unknown-unknown
 cargo test --features ssr
+# mit Integrationstests gegen eine Test-Instanz (nie die Entwicklungsdatenbank, ANF-030):
+TEST_DATABASE_URL=postgres://postgres:…@localhost:5432/postgres cargo test --features ssr
+# GitHub Actions (.github/workflows/pruefung.yml) führt dieselben Befehle mit `-D warnings` aus.
+
+# Lasttest (ANF-030 AK-35) gegen einen laufenden Server mit ERP_ROLLE_PASSWORT
+lasttest/lasttest.sh http://127.0.0.1:3002 30s
 
 # Auslieferung (optimiert)
 npm run css:build && cargo leptos build --release
@@ -89,9 +100,12 @@ docker run --rm -p 8080:8080 -e PORT=8080 -e DATABASE_URL=postgres://… uniqwor
 Betrieb auf Railway (ANF-008): Railway baut bei jedem neuen Stand auf `main` das `Dockerfile` und stellt es
 bereit. Umgebungsvariablen in der Railway-Oberfläche: `DATABASE_URL=${{Postgres.DATABASE_URL}}`,
 `SITZUNG_COOKIE_SECURE=1`. Der Benutzer in `DATABASE_URL` muss Datenbanken und Rollen anlegen dürfen
-(ANF-026; auf Railway der Benutzer `postgres`). Nur **eine** Server-Instanz je PostgreSQL-Dienst: Das Passwort der
-Rolle `uniqwork_erp` wird bei jedem Start neu gesetzt. `PORT` setzt Railway selbst; der Server hört dann auf `0.0.0.0:$PORT`
-(`listen_addr` in `src/main.rs`), sonst auf `site-addr` aus `Cargo.toml`. Details in `system-design.md`.
+(ANF-026; auf Railway der Benutzer `postgres`). `ERP_ROLLE_PASSWORT` (als Geheimnis, z. B. `openssl rand -hex 32`)
+hält das Passwort der Rolle `uniqwork_erp` fest; nur dann dürfen **mehrere** Server-Instanzen je PostgreSQL-Dienst laufen
+(ANF-030). Ohne die Variable wird das Passwort bei jedem Start neu gesetzt – dann nur **eine** Instanz.
+Railway prüft `/gesund` (`railway.toml`). Poolgrössen, Wartezeit, Migrationen und Protokollformat sind über
+Umgebungsvariablen einstellbar (`.env.example`, ANF-030). `PORT` setzt Railway selbst; der Server hört dann auf
+`0.0.0.0:$PORT` (`listen_addr` in `src/main.rs`), sonst auf `site-addr` aus `Cargo.toml`. Details in `system-design.md`.
 
 ## Arbeitsregeln
 
@@ -201,6 +215,14 @@ Rolle `uniqwork_erp` wird bei jedem Start neu gesetzt. `PORT` setzt Railway selb
   festen Liste sind (Beispiel: Sortierung in `src/backend/addresses/repository.rs`).
 - SQL steht nur in `repository.rs`; Server-Funktionen (`server_fns.rs`) prüfen, steuern Transaktionen und melden Fehler.
 - Prüfregeln für Eingaben im gemeinsamen Modell (`model.rs`) ablegen und auf dem Server immer ausführen.
+
+### Betrieb (ANF-030)
+- Protokoll nur mit `tracing::info!/warn!/error!` (nicht `leptos::logging`, nicht `println!`) – dann stehen Anfrage-Kennung
+  und Mandant in der Zeile. Nie Passwörter, Sitzungs-Merkmale, Formularinhalte oder Abfrage-Parameter protokollieren.
+- Datenbankfehler über `forms::error_message` anzeigen: Sie übersetzt „keine freie Verbindung“ und „Zeitlimit“.
+- SQL-Befehle der Rolle `uniqwork_erp` brechen nach 15 s ab, Anfragen nach 30 s. Lange Vorgänge (Export, Import) als
+  Ausnahme in `operations::http::without_timeout` eintragen.
+- Neue Routen ohne Anmeldung (wie `/gesund`) zusätzlich in `auth::middleware::is_public` eintragen.
 
 ### Code
 - `.cargo/config.toml` setzt `--cfg erase_components` (Leptos). Ohne diese Option stürzt der Apple-Linker

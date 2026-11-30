@@ -8,7 +8,9 @@ Stand: 2026-11-30
 
 ## Offen
 
-- [ ] ANF-030: offene Fragen klären (erwartete Mandanten und Benutzer, `max_connections` auf Railway, Pflicht für `ERP_ROLLE_PASSWORT`) und Stufen freigeben; danach Stufe 1 umsetzen (automatische Prüfung, `/gesund`, geordnetes Herunterfahren, einstellbare Pools)
+- [ ] ANF-030 AK-1 bis AK-3: ersten Lauf der automatischen Prüfung auf GitHub ansehen (grün, zweiter Lauf schneller dank Zwischenspeicher)
+- [ ] ANF-030 AK-6: auf Railway prüfen, dass die Bereitstellung `/gesund` abwartet; dort `ERP_ROLLE_PASSWORT` als Geheimnis setzen (danach sind mehrere Instanzen möglich) und optional `PROTOKOLL_FORMAT=json`
+- [ ] ANF-030 offene Fragen: erwartete Mandanten und Benutzer, `max_connections` auf Railway (Vorgaben der Pools ggf. anpassen)
 - [ ] Browser-Prüfung ANF-029 (TS-029-01 bis TS-029-15): Anfrage und Einkaufsauftrag aus einem Vorgang, Modal-Fenster, Löschen, Mobiltelefon. Dafür ist ein Mandant mit Anmeldung nötig
 - [ ] ANF-029 offene Fragen klären (Art der Anfrage: intern oder an Lieferanten, Nummernformat `A-JJJJ-NNNN`, Währung CHF, nur eine Pauschal-Position)
 - [ ] Browser-Prüfung Journal und Auswertungen (ANF-017, ANF-021): Liste, Filter, Formular mit Zeilen und MWST-Vorschau, Entwurf, Buchen, Storno, Detail, Kontoauszug, Bilanz, Erfolgsrechnung, Projekte, Drucken und CSV. Dafür ist ein Mandant mit Anmeldung nötig; der Serverstart wendet die neuen Migrationen an
@@ -48,6 +50,7 @@ Stand: 2026-11-30
 
 ## Erledigt
 
+- [x] ANF-030 Betriebsstabilität und Skalierung umgesetzt: Modul `src/operations/` (Einstellungen, Protokoll mit `tracing` und Anfrage-Kennung, `/gesund`, Zeitlimit 30 s, Zwischenspeicher-Kopfzeilen, geordnetes Herunterfahren), Komprimierung, Pools einstellbar mit Obergrenze, `ERP_ROLLE_PASSWORT`, gleichzeitige Migrationen mit Status `gesperrt` (Migration `migrations_portal/20261130120000_mandant_gesperrt`), Sperren für mehrere Instanzen, `statement_timeout` 15 s, Zwischenspeicher der Benutzer-Kennung, GitHub Actions, Integrationstests (`tests/`, `TEST_DATABASE_URL`) und Lasttest (`lasttest/lasttest.sh`). `cargo fmt`, Clippy (Server und Browser, `-D warnings`) sauber, `cargo test` grün mit und ohne Test-Datenbank; Server lokal gestartet: `/gesund`, Komprimierung, JSON-Protokoll und SIGTERM geprüft
 - [x] ANF-029 Anfragen und Einkaufsaufträge aus einem Vorgang umgesetzt: Anfrage übernimmt Titel (Teilprojekt) und Beschreibung (Vorgang), Einkaufsauftrag aus dem Vorgang mit Projekt, Bemerkung und Pauschal-Position; Migration `20261204100000_anfrage`. `cargo fmt`, Clippy (Server und Browser) sauber, `cargo test` grün; SQL gegen eine Wegwerf-Datenbank geprüft. Browser-Prüfung noch offen
 - [x] ANF-027 AK-27: Art und Lage (X, Z in m vom Standort) eines Elements nachträglich ändern; Abschnitt „Eigenschaften von …“ (AK-23, AK-26 angepasst). Im Browser geprüft: Art wechseln, Lage innerhalb der Fläche übernommen, Lage ausserhalb abgewiesen, nach Speichern in der Datenbank
 - [x] ANF-027 AK-26: Elemente beschriften (Bezeichnung je Element, höchstens 100 Zeichen, unter „Masse von …“; auf der Karte über dem Modell und in der Liste; mit dem Plan gespeichert). Migration `20261203110000_gelaendeplan_element_bezeichnung`. Im Browser geprüft: Beschriftung über Sanität und Allgemeinem Element, nach dem Speichern und Neuladen erhalten

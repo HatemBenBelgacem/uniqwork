@@ -8,7 +8,7 @@ use crate::backend::auth::model::PASSWORD_MIN;
 use crate::backend::auth::model::{CurrentUser, SessionTenant, TENANT_PARAM, TENANT_READY};
 use crate::backend::auth::server_fns::{ChangePassword, get_current_user};
 use crate::backend::company::model::FieldErrors;
-use crate::backend::portal::model::STATUS_FAILED;
+use crate::backend::portal::model::{MSG_LOCKED, STATUS_FAILED, STATUS_LOCKED};
 use crate::backend::portal::server_fns::{CreateDatabase, DefineTenant};
 use crate::components::settings::NewAddressFields;
 use crate::forms::{
@@ -185,6 +185,7 @@ fn CreateButton(create: ServerAction<CreateDatabase>, label: &'static str) -> im
 #[component]
 fn TenantInfo(tenant: SessionTenant, create: ServerAction<CreateDatabase>) -> impl IntoView {
     let failed = tenant.status == STATUS_FAILED;
+    let locked = tenant.status == STATUS_LOCKED;
     let undefined = tenant.needs_definition();
     let query = use_query_map();
     let base = use_base_href();
@@ -202,6 +203,7 @@ fn TenantInfo(tenant: SessionTenant, create: ServerAction<CreateDatabase>) -> im
     let (label, badge) = match tenant.status.as_str() {
         TENANT_READY => ("Bereit", "badge badge-success"),
         "fehler" => ("Fehler", "badge badge-error"),
+        STATUS_LOCKED => ("Vorübergehend gesperrt", "badge badge-warning"),
         _ => ("Wird erstellt", "badge badge-warning"),
     };
     view! {
@@ -215,6 +217,10 @@ fn TenantInfo(tenant: SessionTenant, create: ServerAction<CreateDatabase>) -> im
             <div class="card-actions">
                 <a href="/" class="btn btn-primary">"Zum ERP"</a>
             </div>
+        })}
+        // ANF-030 AK-17: Migration beim Start fehlgeschlagen
+        {locked.then(|| view! {
+            <div role="status" class="alert alert-warning">{MSG_LOCKED}</div>
         })}
         {failed.then(|| view! {
             <p>"Beim Erstellen ist ein Fehler aufgetreten. Es wurden keine Daten angelegt."</p>

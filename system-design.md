@@ -36,6 +36,7 @@ src/
   lib.rs                      Module + Einstieg hydrate() für den Browser
   app.rs                      HTML-Rahmen, Komponente `App`, alle Routen
   db.rs                       Verbindungspools (ERP und Portal), Migrationen, LIKE-Muster (nur ssr)
+  operations/                 Betrieb: Einstellungen, Protokoll, /gesund, Zeitlimit, Herunterfahren (nur ssr, ANF-030)
   layout.rs                   Grundgerüst: Kopfzeile + Seitenleiste
   navigation.rs               Navigationseinträge (Haupt- und Einstellungsnavigation)
   forms.rs                    Gemeinsame Formular-Bausteine (Modal, TextField, SearchPicker …)
@@ -77,6 +78,7 @@ src/
 | `finance::date`    | ANF-012, ANF-013, ANF-017 | model-artige Datei ohne Datenbank (Datumsrechnung, `backend/finance/date.rs`) | – |
 | `company`          | ANF-025     | model, server_fns, repository, logo (Auslieferung `/firma/logo`) | `settings/company/`: page, form |
 | `settings`         | –           | –                                            | general, company, finance (Stammdaten der Finanzen) |
+| `operations` (in `src/`, nicht `backend/`) | ANF-030 | settings, logging, http, shutdown (nur ssr, kein SQL ausser `SELECT 1`) | – |
 
 Ein Modul braucht nicht jede Datei: ohne eigene Datentypen entfällt `model.rs`, ohne Daten entfällt `backend/<modul>`.
 
@@ -195,20 +197,54 @@ Container ──► hört auf 0.0.0.0:$PORT ──► DATABASE_URL ──► Pos
   - Adresse der Portal-Datenbank aus `PORTAL_DATABASE_URL`; fehlt sie, `DATABASE_URL` mit dem Namen `uniqwork_portal`.
     Ihre Zugangsdaten dienen auch zum Anlegen, Migrieren und Löschen der Mandanten-Datenbanken.
   - **Serverstart** (`db::connect`, `portal::provision::startup`): Portal-Datenbank anlegen und migrieren; Rolle
-    `uniqwork_erp` anlegen bzw. mit neuem Zufallspasswort versehen (nie gespeichert, nie protokolliert); abgebrochene
-    Erstellungen (`wird_erstellt`) löschen und auf `fehler` setzen; Migrationen und Rechte in allen bereiten
-    Mandanten-Datenbanken nachführen. Andere Datenbanken legt der Server beim Start nicht an.
+    `uniqwork_erp` anlegen, Passwort aus `ERP_ROLLE_PASSWORT` bzw. ohne die Variable ein neues Zufallspasswort (nie
+    protokolliert), `statement_timeout = 15s`; abgebrochene Erstellungen (`wird_erstellt`, Sperre nicht mehr gehalten)
+    löschen und auf `fehler` setzen; Migrationen und Rechte in allen bereiten und gesperrten Mandanten-Datenbanken
+    nachführen – gleichzeitig, höchstens `MIGRATION_PARALLEL`. Schlägt ein Mandant fehl, wird er `gesperrt` (mit
+    `fehlermeldung`) und der Start geht weiter; beim nächsten erfolgreichen Start wird er wieder `bereit` (ANF-030).
+    Andere Datenbanken legt der Server beim Start nicht an.
+  - **Mehrere Instanzen (ANF-030):** Zwei Sperren in PostgreSQL (`pg_advisory_lock`): „Erstellung läuft“ in der
+    Portal-Datenbank (gehalten, solange eine Datenbank erstellt wird – ein anderer Server räumt sie dann nicht auf)
+    und „Migration läuft“ in jeder Mandanten-Datenbank (Migrationen und Rechtevergabe nur einmal gleichzeitig).
+    Voraussetzung: dasselbe `ERP_ROLLE_PASSWORT` für alle Instanzen.
   - **Datenbank erstellen** (`portal::server_fns::create_database`, eigene Tokio-Aufgabe): Zeile des Administrators
     sperren, Regel „eine pro Administrator“ prüfen, Mandant `wird_erstellt` → `CREATE DATABASE`, `CONNECT` nur für
     Eigentümer und `uniqwork_erp`, Migrationen, Rechte, erster Benutzer (Adresse „Person“, ohne Passwort, mit
     `portal_benutzer_id`) → `bereit`. Bei einem Fehler wird die Datenbank gelöscht und der Mandant auf `fehler` gesetzt.
-  - **Pools je Mandant** (`db::TenantPools`): beim ersten Zugriff ohne Verbindung angelegt, höchstens 3 Verbindungen,
-    unbenutzte schliessen nach 5 Minuten.
+  - **Pools je Mandant** (`db::TenantPools`): beim ersten Zugriff ohne Verbindung angelegt, höchstens
+    `POOL_MANDANT_MAX` Verbindungen (Vorgabe 3), unbenutzte schliessen nach 5 Minuten. Alle Mandanten zusammen
+    höchstens `POOL_GESAMT_MAX` (Vorgabe 60): Vor einem neuen Pool wird der am längsten unbenutzte ohne laufende
+    Abfrage geschlossen. Portal-Pool `POOL_PORTAL_MAX` (Vorgabe 10). Wer länger als `POOL_WARTEZEIT_SEKUNDEN`
+    (Vorgabe 5) auf eine Verbindung wartet, erhält „Der Server ist gerade ausgelastet.“ (ANF-030).
   - `CREATE DATABASE` und `GRANT` erlauben keine Parameter: Datenbanknamen kommen nur nach `is_valid_database_name`
     (`uq_m_` + Ziffern, von der Portal-Datenbank erzeugt) in den SQL-Text.
 - Umgebungsvariablen im Image: `LEPTOS_ENV=PROD`, `LEPTOS_SITE_ROOT=site`, `LEPTOS_SITE_ADDR=0.0.0.0:8080`,
-  `RUST_LOG=info`. In Railway zu setzen: `DATABASE_URL`, `SITZUNG_COOKIE_SECURE=1`
-  (`PORTAL_DATABASE_URL` nur, wenn die Portal-Datenbank woanders liegen soll).
+  `RUST_LOG=info`. In Railway zu setzen: `DATABASE_URL`, `SITZUNG_COOKIE_SECURE=1`, `ERP_ROLLE_PASSWORT`
+  (Geheimnis) und gegebenenfalls `PROTOKOLL_FORMAT=json` (`PORTAL_DATABASE_URL` nur, wenn die Portal-Datenbank
+  woanders liegen soll). Alle Variablen mit Vorgaben: `.env.example`.
+
+## Betrieb: HTTP-Schichten, Protokoll, Herunterfahren (ANF-030)
+
+```
+Anfrage ─► SetRequestId (x-request-id) ─► Trace (Bereich „anfrage“: id, methode, pfad, mandant)
+        ─► PropagateRequestId ─► Komprimierung (gzip/br) ─► Zeitlimit 30 s ─► Zwischenspeicher-Kopfzeilen /pkg
+        ─► Zugangsschutz (auth::middleware) ─► Seiten, Server-Funktionen, /gesund, Logo, CSV
+```
+
+- Die Schichten stehen in `src/main.rs`; die zuletzt angegebene läuft zuerst. Bausteine in `src/operations/`.
+- **Protokoll** (`operations::logging`): eine Zeile je Anfrage mit Status und `dauer_ms`, Pfad ohne Abfrage-Parameter;
+  der Zugangsschutz trägt die Kennung des Mandanten nach. `RUST_LOG` (Vorgabe `info`), `PROTOKOLL_FORMAT=json`.
+- **Zustandsprüfung** `GET /gesund`: `200 bereit`, wenn die Portal-Datenbank antwortet; `503` beim Herunterfahren oder
+  ohne Datenbank. Ohne Anmeldung, ohne Sitzungsprüfung. Railway prüft sie vor dem Umschalten (`railway.toml`).
+- **Zeitlimits**: Anfrage 30 s (`operations::http::request_timeout`, ausgenommen Datenbank erstellen und CSV),
+  SQL-Befehle der Rolle `uniqwork_erp` 15 s (`statement_timeout`). `forms::error_message` übersetzt die Fehler.
+- **Zwischenspeicher**: Die Middleware merkt sich die Benutzer-Kennung je Zugang und Mandant 60 s
+  (`auth::user_cache`); die Sitzung selbst wird bei jeder Anfrage geprüft (Abmelden wirkt sofort).
+- **Herunterfahren** (`operations::shutdown`): `SIGTERM`/`Ctrl+C` → keine neuen Verbindungen, `/gesund` → `503`,
+  laufende Anfragen höchstens 30 s, danach Pools schliessen. Eine unterbrochene Erstellung einer
+  Mandanten-Datenbank räumt der nächste Start auf.
+- **Tests**: Modultests ohne Datenbank; Integrationstests in `tests/` nur mit `TEST_DATABASE_URL` (eigene, frisch
+  migrierte Datenbank je Test). GitHub Actions startet dafür PostgreSQL. Lasttest: `lasttest/lasttest.sh`.
 - Im Docker-Bau setzt `RUSTFLAGS="--cfg erase_components"` die Leptos-Option für Linux (`.cargo/config.toml`
   gilt nur für Apple-Rechner). Ohne sie bricht der Release-Bau des Servers mit „queries overflow the depth limit“ ab.
 - Die `cargo chef cook`-Aufrufe müssen dieselben Funktionsschalter, Profile und Zielordner verwenden wie

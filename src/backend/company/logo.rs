@@ -32,7 +32,7 @@ pub async fn logo_response(pool: PgPool) -> Response {
             .into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(e) => {
-            leptos::logging::error!("Logo konnte nicht gelesen werden: {e}");
+            tracing::error!("Logo konnte nicht gelesen werden: {e}");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }

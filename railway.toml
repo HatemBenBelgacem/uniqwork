@@ -9,10 +9,18 @@ builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
+# ANF-030 AK-6: Railway leitet erst Anfragen an eine neue Instanz, wenn /gesund mit 200 antwortet.
+# Die Migrationen aller Mandanten laufen vor dem Start des Servers; deshalb ein grosszügiges Zeitlimit.
+healthcheckPath = "/gesund"
+healthcheckTimeout = 300
+# ANF-030 AK-7: so lange wartet Railway nach SIGTERM, bevor der Container beendet wird (Server selbst: 30 s)
+drainingSeconds = 40
 # Bei Absturz neu starten, z. B. wenn die Datenbank beim Start nicht erreichbar ist (AK-13)
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 10
 
 # Region Europa (EU West, Amsterdam), damit die Daten in Europa bleiben (AK-16)
+# ANF-030 AK-15: Mehr als eine Instanz nur mit gesetztem ERP_ROLLE_PASSWORT (Railway-Oberfläche, als Geheimnis);
+# ohne diese Variable setzt jeder Start ein neues Passwort für die Rolle uniqwork_erp.
 [deploy.multiRegionConfig."europe-west4-drams3a"]
 numReplicas = 1

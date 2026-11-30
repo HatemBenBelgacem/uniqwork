@@ -52,6 +52,8 @@ pub const MSG_TOO_MANY_REGISTRATIONS: &str =
 
 /// Status einer Mandanten-Datenbank (Spalte `mandant.status`).
 pub const TENANT_READY: &str = "bereit";
+/// Migration fehlgeschlagen, Mandant vorübergehend gesperrt (ANF-030 AK-17).
+pub const TENANT_LOCKED: &str = "gesperrt";
 
 /// Mandant der Sitzung (ANF-026).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,7 +61,7 @@ pub struct SessionTenant {
     pub id: i64,
     /// Leer, bis der Mandant im Modal-Fenster definiert ist (ANF-026 AK-18)
     pub firmenname: Option<String>,
-    /// `wird_erstellt`, `bereit` oder `fehler`
+    /// `wird_erstellt`, `bereit`, `fehler` oder `gesperrt` (ANF-030)
     pub status: String,
     /// Name der Mandanten-Datenbank – nur auf dem Server, wird nicht an den Browser gesendet
     #[serde(skip)]

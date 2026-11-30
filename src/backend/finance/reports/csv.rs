@@ -17,7 +17,7 @@ pub async fn csv_response(pool: PgPool, query: ReportQuery) -> Response {
     let heute = match fiscal::today(&pool).await {
         Ok(heute) => heute,
         Err(e) => {
-            leptos::logging::error!("Auswertung: Datum konnte nicht gelesen werden: {e}");
+            tracing::error!("Auswertung: Datum konnte nicht gelesen werden: {e}");
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     };

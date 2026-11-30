@@ -188,9 +188,12 @@ einzeln freigegeben werden:
   (AK-19) und die Sperre einer laufenden Erstellung (AK-8).
 
 **Lasttest**
-- [ ] **AK-35:** Mit einem einfachen Lasttest (z. B. `oha` oder `k6`, Skript im Projektarchiv) werden
+- [x] **AK-35:** Mit einem einfachen Lasttest (z. B. `oha` oder `k6`, Skript im Projektarchiv) werden
   50 gleichzeitige Benutzer auf 10 Mandanten simuliert (Liste der Adressen und Projekte öffnen). Die
   Antwortzeit im 95. Perzentil liegt unter 500 ms, es gibt keine Fehler. Ergebnis in `task.md` festhalten.
+  *Ergebnis 2026-11-30* (`lasttest/lasttest.sh`, Release-Build, PostgreSQL 16 lokal, 4 Prozessorkerne, 30 s):
+  24 054 Anfragen, 0 Fehler, p95 je Lauf 71–138 ms. Beim Kaltstart dauert der erste Verbindungsaufbau der
+  Mandanten-Pools 2–4 s (Anmeldung der Rolle bei PostgreSQL); danach werden die Verbindungen wiederverwendet.
 
 ## 4. Daten / Felder
 

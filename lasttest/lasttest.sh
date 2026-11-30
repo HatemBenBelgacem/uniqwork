@@ -24,7 +24,7 @@ export RUSTFLAGS="${RUSTFLAGS:---cfg erase_components}"
 
 aufraeumen() {
   (cd "$HIER" && cargo test --features ssr --test lasttest -- --ignored lasttest_aufraeumen --nocapture) || true
-  rm -rf "$ORDNER"
+  if [ -n "${LASTTEST_BEHALTEN:-}" ]; then echo "Ergebnisse in $ORDNER"; else rm -rf "$ORDNER"; fi
 }
 trap aufraeumen EXIT
 
@@ -40,11 +40,11 @@ i=0
 while read -r COOKIE; do
   [ -z "$COOKIE" ] && continue
   # 2 Benutzer öffnen die Adressliste, 2 die Projektliste (ganze Seite), 1 blättert in den Adressen
-  oha -z "$DAUER" -c 2 --no-tui --output-format json -H "Cookie: $COOKIE" \
+  oha -z "$DAUER" -w -c 2 --no-tui --output-format json -H "Cookie: $COOKIE" \
     "$BASIS/adressen" > "$ORDNER/m$i-adressen.json" &
-  oha -z "$DAUER" -c 2 --no-tui --output-format json -H "Cookie: $COOKIE" \
+  oha -z "$DAUER" -w -c 2 --no-tui --output-format json -H "Cookie: $COOKIE" \
     "$BASIS/projekte" > "$ORDNER/m$i-projekte.json" &
-  oha -z "$DAUER" -c 1 --no-tui --output-format json -H "Cookie: $COOKIE" -m POST \
+  oha -z "$DAUER" -w -c 1 --no-tui --output-format json -H "Cookie: $COOKIE" -m POST \
     -T "application/x-www-form-urlencoded" -d "suche=&sortierung=name&richtung=auf&seite=2" \
     "$BASIS$PFAD_ADRESSEN" > "$ORDNER/m$i-api.json" &
   i=$((i + 1))
@@ -66,6 +66,16 @@ for f in sorted(ordner.glob("m*.json")):
     p95.append(d["latencyPercentiles"]["p95"] * 1000)
 schlechtester = max(p95) if p95 else float("nan")
 print(f"Anfragen: {anfragen}, Fehler: {fehler}")
+arten = {}
+for f in ordner.glob("m*.json"):
+    d = json.loads(f.read_text())
+    for k, v in d.get("statusCodeDistribution", {}).items():
+        if int(k) >= 400:
+            arten[f"HTTP {k}"] = arten.get(f"HTTP {k}", 0) + v
+    for k, v in d.get("errorDistribution", {}).items():
+        arten[k] = arten.get(k, 0) + v
+for k, v in sorted(arten.items()):
+    print(f"  {k}: {v}")
 print(f"p95 je Lauf: min {min(p95):.0f} ms, max {schlechtester:.0f} ms (Ziel < {ziel:.0f} ms)")
 ok = fehler == 0 and schlechtester < ziel
 print("BESTANDEN" if ok else "NICHT BESTANDEN")

@@ -3,7 +3,7 @@
 | Feld          | Wert                                              |
 |---------------|---------------------------------------------------|
 | **Nummer**    | ANF-030                                           |
-| **Status**    | Entwurf                                           |
+| **Status**    | Stufe 1 umgesetzt, Stufen 2 und 3 Entwurf         |
 | **Priorität** | Muss                                              |
 | **Typ**       | Nicht-funktional                                  |
 | **Modul**     | Betrieb                                           |
@@ -67,37 +67,37 @@ einzeln freigegeben werden:
 ### Stufe 1 – Absichern
 
 **Automatische Prüfung**
-- [ ] **AK-1:** Gegeben ein Pull Request oder ein neuer Stand auf `main`, dann läuft auf GitHub Actions
+- [x] **AK-1:** Gegeben ein Pull Request oder ein neuer Stand auf `main`, dann läuft auf GitHub Actions
   automatisch: `cargo fmt --check`, `cargo clippy --features ssr` (mit `RUSTFLAGS="--cfg erase_components"`),
   `cargo clippy --lib --features hydrate --target wasm32-unknown-unknown` und `cargo test --features ssr`.
   Die Datei liegt unter `.github/workflows/`.
-- [ ] **AK-2:** Clippy-Warnungen gelten in der automatischen Prüfung als Fehler (`-D warnings`).
-- [ ] **AK-3:** Die Abhängigkeiten werden zwischengespeichert, sodass ein Lauf ohne geänderte
+- [x] **AK-2:** Clippy-Warnungen gelten in der automatischen Prüfung als Fehler (`-D warnings`).
+- [x] **AK-3:** Die Abhängigkeiten werden zwischengespeichert, sodass ein Lauf ohne geänderte
   `Cargo.lock` deutlich schneller ist als der erste.
 
 **Zustandsprüfung**
-- [ ] **AK-4:** Es gibt den Endpunkt `GET /gesund`. Er ist ohne Anmeldung erreichbar und gibt keine
+- [x] **AK-4:** Es gibt den Endpunkt `GET /gesund`. Er ist ohne Anmeldung erreichbar und gibt keine
   vertraulichen Angaben preis.
-- [ ] **AK-5:** `/gesund` antwortet mit `200`, wenn der Server gestartet ist und die Portal-Datenbank mit
+- [x] **AK-5:** `/gesund` antwortet mit `200`, wenn der Server gestartet ist und die Portal-Datenbank mit
   `SELECT 1` antwortet; sonst mit `503`.
-- [ ] **AK-6:** In `railway.toml` ist `/gesund` als `healthcheckPath` eingetragen. Railway leitet erst
+- [x] **AK-6:** In `railway.toml` ist `/gesund` als `healthcheckPath` eingetragen. Railway leitet erst
   Anfragen an eine neue Instanz, wenn sie bereit ist.
 
 **Geordnetes Herunterfahren**
-- [ ] **AK-7:** Gegeben ein laufender Server, wenn er das Signal `SIGTERM` (Railway) oder `Ctrl+C` erhält,
+- [x] **AK-7:** Gegeben ein laufender Server, wenn er das Signal `SIGTERM` (Railway) oder `Ctrl+C` erhält,
   dann nimmt er keine neuen Verbindungen mehr an, beendet laufende Anfragen (höchstens 30 Sekunden) und
   schliesst danach die Datenbank-Pools.
-- [ ] **AK-8:** Eine laufende Erstellung einer Mandanten-Datenbank (ANF-026) wird beim Herunterfahren
+- [x] **AK-8:** Eine laufende Erstellung einer Mandanten-Datenbank (ANF-026) wird beim Herunterfahren
   abgewartet oder beim nächsten Start wie bisher aufgeräumt (ANF-026 AK-24).
 
 **Einstellbare Verbindungs-Pools**
-- [ ] **AK-9:** Die Grösse der Pools ist über Umgebungsvariablen einstellbar: `POOL_PORTAL_MAX`
+- [x] **AK-9:** Die Grösse der Pools ist über Umgebungsvariablen einstellbar: `POOL_PORTAL_MAX`
   (Vorgabe 10) und `POOL_MANDANT_MAX` (Vorgabe 3). Ungültige Werte führen zur Vorgabe und zu einer
   Warnung im Protokoll.
-- [ ] **AK-10:** Wartet eine Anfrage länger als `POOL_WARTEZEIT_SEKUNDEN` (Vorgabe 5) auf eine Verbindung,
+- [x] **AK-10:** Wartet eine Anfrage länger als `POOL_WARTEZEIT_SEKUNDEN` (Vorgabe 5) auf eine Verbindung,
   bricht sie mit einer verständlichen Meldung ab („Der Server ist gerade ausgelastet. Bitte erneut
   versuchen.“) statt bis zu 30 Sekunden zu hängen.
-- [ ] **AK-11:** Die Summe aller Mandanten-Verbindungen ist durch `POOL_GESAMT_MAX` (Vorgabe 60) begrenzt.
+- [x] **AK-11:** Die Summe aller Mandanten-Verbindungen ist durch `POOL_GESAMT_MAX` (Vorgabe 60) begrenzt.
   Ist die Grenze erreicht, werden die Pools der am längsten unbenutzten Mandanten geschlossen, bevor ein
   neuer Pool entsteht.
 
@@ -224,10 +224,11 @@ Portal-Datenbank (neue Migration in `migrations_portal/`):
   fehlt)?
 - [ ] Wie werden die Mandanten-Datenbanken gesichert und einzeln wiederhergestellt? (eigene Anforderung)
 - [ ] Ist ein Lasttest gegen die Railway-Umgebung erlaubt, oder nur lokal?
-- [ ] Reihenfolge: Stufe 1 sofort, Stufen 2 und 3 vor dem ersten zahlenden Kunden?
+- [ ] Reihenfolge: Stufe 1 sofort, Stufen 2 und 3 vor dem ersten zahlenden Kunden? (Stufe 1 ist umgesetzt)
 
 ## 8. Änderungshistorie
 
 | Datum      | Autor | Änderung        |
 |------------|-------|-----------------|
 | 2026-11-30 | Hatem Ben Belgacem | Erstellt nach Prüfung des Aufbaus auf Stabilität und Skalierbarkeit |
+| 2026-11-30 | Claude | Stufe 1 freigegeben und umgesetzt (AK-1 bis AK-11) mit den Vorgaben aus Abschnitt 4 |

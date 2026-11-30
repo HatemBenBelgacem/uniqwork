@@ -19,7 +19,8 @@ geo = { version = "0.33", default-features = false }
 # nur Server (ssr)
 leptos_axum = { version = "0.8", optional = true }
 axum = { version = "0.8", optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = true }
+# ANF-030: "signal" und "time" für das geordnete Herunterfahren und die Zustandsprüfung
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"], optional = true }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate"], optional = true }
 dotenvy = { version = "0.15", optional = true }
 argon2 = { version = "0.5", features = ["std"], optional = true }

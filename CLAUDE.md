@@ -53,7 +53,8 @@ styles/output.css    Erzeugtes CSS (nicht bearbeiten, nicht eingecheckt)
 .cargo/config.toml   Übersetzer-Option erase_components (siehe Code)
 Dockerfile           Docker-Image für Railway in Stufen, mit cargo-chef (ANF-008)
 .dockerignore        Was nicht ins Image kommt (target/, node_modules/, .env …)
-railway.toml         Railway-Einstellungen: Bau mit Dockerfile, Neustart-Regel, Region Europa (ANF-008)
+railway.toml         Railway-Einstellungen: Bau mit Dockerfile, Neustart-Regel, Region Europa (ANF-008), Zustandsprüfung /gesund (ANF-030)
+.github/workflows/pruefung.yml  Automatische Prüfung: fmt, Clippy (-D warnings), Tests bei Pull Request und auf main (ANF-030)
 ```
 
 ## Befehle
@@ -92,6 +93,11 @@ bereit. Umgebungsvariablen in der Railway-Oberfläche: `DATABASE_URL=${{Postgres
 (ANF-026; auf Railway der Benutzer `postgres`). Nur **eine** Server-Instanz je PostgreSQL-Dienst: Das Passwort der
 Rolle `uniqwork_erp` wird bei jedem Start neu gesetzt. `PORT` setzt Railway selbst; der Server hört dann auf `0.0.0.0:$PORT`
 (`listen_addr` in `src/main.rs`), sonst auf `site-addr` aus `Cargo.toml`. Details in `system-design.md`.
+
+Betriebssicherung (ANF-030 Stufe 1): `GET /gesund` ist die Zustandsprüfung für Railway (ohne Anmeldung). Bei `SIGTERM`
+beendet der Server laufende Anfragen höchstens 30 Sekunden lang. Pools einstellbar über `POOL_PORTAL_MAX` (10),
+`POOL_MANDANT_MAX` (3), `POOL_GESAMT_MAX` (60) und `POOL_WARTEZEIT_SEKUNDEN` (5). Jeder Pull Request und jeder Stand
+auf `main` wird auf GitHub automatisch geprüft (`.github/workflows/pruefung.yml`); Clippy-Warnungen sind dort Fehler.
 
 ## Arbeitsregeln
 
@@ -207,4 +213,5 @@ Rolle `uniqwork_erp` wird bei jedem Start neu gesetzt. `PORT` setzt Railway selb
   bei grossen Ansichten ab. Nicht entfernen; bei Übersetzungsfehlern mit langen Typen zuerst daran denken.
 - Rekursive Ansichten (z. B. Strukturbaum) als Funktion mit Rückgabetyp `AnyView` schreiben.
 - Vor dem Abschluss: `cargo fmt`, beide `cargo clippy`-Aufrufe und `cargo test --features ssr` müssen sauber durchlaufen.
+  Die automatische Prüfung (ANF-030) behandelt Clippy-Warnungen als Fehler (`-- -D warnings`).
 - Umsetzung nur auf Basis freigegebener Anforderungen; bei Unklarheiten nachfragen.

@@ -1,0 +1,51 @@
+# ANF-030 AK-1 bis AK-3: Automatische Prüfung bei jedem Pull Request und jedem neuen Stand auf main.
+# Formatierung, Clippy (Server und Browser, Warnungen gelten als Fehler) und Modultests.
+name: Prüfung
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Ein neuer Stand desselben Zweigs bricht eine noch laufende Prüfung ab
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Leptos-Option wie im Dockerfile (siehe .cargo/config.toml)
+  RUSTFLAGS: --cfg erase_components
+
+jobs:
+  pruefung:
+    name: fmt, Clippy und Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Gleiche Rust-Version wie im Dockerfile (RUST_VERSION)
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97"
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      # AK-3: Abhängigkeiten zwischenspeichern; der Schlüssel hängt an Cargo.lock
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatierung
+        run: cargo fmt --check
+
+      # AK-2: Warnungen gelten als Fehler
+      - name: Clippy Server
+        run: cargo clippy --features ssr -- -D warnings
+
+      - name: Clippy Browser
+        run: cargo clippy --lib --features hydrate --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Modultests
+        run: cargo test --features ssr

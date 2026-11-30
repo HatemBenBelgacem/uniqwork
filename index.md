@@ -46,7 +46,8 @@
 | [ANF-027](anforderungen/ANF-027-gelaendeplan.md) | Geländeplan eines Projekts (3D-Karte) | Projekte | Soll | In Umsetzung |
 | [ANF-028](anforderungen/ANF-028-besucherstroeme.md) | Besucherströme im Geländeplan | Projekte | Soll | In Umsetzung |
 | [ANF-029](anforderungen/ANF-029-anfrage-und-einkauf-aus-vorgang.md) | Anfragen und Einkaufsaufträge aus einem Vorgang | Einkauf / Projekte | Muss | In Umsetzung |
+| [ANF-030](anforderungen/ANF-030-betriebsstabilitaet-skalierung.md) | Betriebsstabilität und Skalierung | Betrieb | Muss | Entwurf |
 
 <!-- Neue Zeile pro Anforderung, z. B.:
-| [ANF-030](anforderungen/ANF-030-artikelstamm.md) | Artikelstamm verwalten | Lager | Muss | Entwurf |
+| [ANF-031](anforderungen/ANF-031-artikelstamm.md) | Artikelstamm verwalten | Lager | Muss | Entwurf |
 -->
